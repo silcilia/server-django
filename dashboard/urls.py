@@ -7,3 +7,4 @@ urlpatterns = [
     path("api/sensor/latest/", views.sensor_latest, name="api_sensor_latest"),
     path("api/sensor/history/", views.sensor_history, name="api_sensor_history"),
 ]
+

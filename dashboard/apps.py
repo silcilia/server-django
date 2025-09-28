@@ -20,3 +20,4 @@ class DashboardConfig(AppConfig):
                 print("Error loading model:", e)
         else:
             print("Model file not found at", model_path)
+

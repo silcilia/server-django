@@ -1,90 +1,85 @@
+{% load static %}
 <!doctype html>
-<html>
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <title>Smart Fan Dashboard</title>
+  <!-- Bootstrap 5 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <style>
-    body { font-family: Arial, sans-serif; margin: 20px; }
-    .cards { display:flex; gap:20px; margin-bottom:20px; }
-    .card { padding:15px; border:1px solid #ddd; border-radius:8px; min-width:150px; }
-  </style>
+  <link rel="stylesheet" href="{% static 'dashboard/css/style.css' %}">
 </head>
-<body>
-  <h2>Smart Fan IoT Dashboard</h2>
-  <div class="cards">
-    <div class="card"><strong>Suhu</strong><div id="suhuVal">-- °C</div></div>
-    <div class="card"><strong>Kelembapan</strong><div id="humVal">-- %</div></div>
-    <div class="card"><strong>Status Kipas</strong><div id="fanVal">--</div></div>
-    <div class="card"><strong>AI</strong><div id="aiVal">--</div></div>
+<body class="bg-light">
+  <div class="container py-4">
+    <h2 class="mb-4 text-center fw-bold text-primary">🌬️ Smart Fan IoT Dashboard</h2>
+    
+    <!-- Cards -->
+    <div class="row g-3 mb-4">
+      <div class="col-md-3">
+        <div class="card shadow-sm text-center">
+          <div class="card-body">
+            <h6 class="card-title">Suhu</h6>
+            <h3 id="suhuVal" class="text-danger">-- °C</h3>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card shadow-sm text-center">
+          <div class="card-body">
+            <h6 class="card-title">Kelembapan</h6>
+            <h3 id="humVal" class="text-info">-- %</h3>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card shadow-sm text-center">
+          <div class="card-body">
+            <h6 class="card-title">Status Kipas</h6>
+            <h3 id="fanVal" class="text-success">--</h3>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card shadow-sm text-center">
+          <div class="card-body">
+            <h6 class="card-title">AI Rekomendasi</h6>
+            <h3 id="aiVal" class="text-warning">--</h3>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chart -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-body">
+        <h5 class="card-title mb-3">📊 Grafik Suhu & Kelembapan</h5>
+        <canvas id="chartTemp" height="120"></canvas>
+      </div>
+    </div>
+
+    <!-- Log Table -->
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <h5 class="card-title mb-3">📜 Log Sensor</h5>
+        <div class="table-responsive">
+          <table class="table table-striped table-bordered align-middle">
+            <thead class="table-primary">
+              <tr>
+                <th>Waktu</th>
+                <th>Suhu (°C)</th>
+                <th>Kelembapan (%)</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="logTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <canvas id="chartTemp" width="800" height="300"></canvas>
-
-  <h3>Log Terbaru</h3>
-  <table id="logTable" border="1" cellpadding="6" style="border-collapse:collapse;">
-    <thead><tr><th>Waktu</th><th>Suhu</th><th>Hum</th><th>Status</th></tr></thead>
-    <tbody></tbody>
-  </table>
-
-<script>
-async function fetchLatest() {
-  const res = await fetch('/api/sensor/latest/');
-  if (!res.ok) return;
-  const j = await res.json();
-  if (!j || !j.waktu) return;
-  document.getElementById('suhuVal').innerText = j.suhu + " °C";
-  document.getElementById('humVal').innerText = j.kelembapan + " %";
-  document.getElementById('fanVal').innerText = j.status_kipas;
-  // aiVal get last prediction from /api/sensor/history or separate endpoint if desired
-}
-
-let chart;
-async function loadHistory() {
-  const res = await fetch('/api/sensor/history/?limit=100');
-  const data = await res.json();
-  const labels = data.map(d => new Date(d.waktu).toLocaleTimeString());
-  const temps = data.map(d => d.suhu);
-  const hums = data.map(d => d.kelembapan);
-  // fill table
-  const tbody = document.querySelector('#logTable tbody');
-  tbody.innerHTML = '';
-  data.slice().reverse().forEach(row=>{
-    const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${new Date(row.waktu).toLocaleString()}</td><td>${row.suhu}</td><td>${row.kelembapan}</td><td>${row.status_kipas}</td>`;
-    tbody.appendChild(tr);
-  });
-
-  const ctx = document.getElementById('chartTemp').getContext('2d');
-  if (chart) chart.destroy();
-  chart = new Chart(ctx, {
-    type: 'line',
-    data: {
-      labels: labels,
-      datasets: [
-        { label: 'Suhu (°C)', data: temps, fill: false, tension:0.2 },
-        { label: 'Kelembapan (%)', data: hums, fill: false, tension:0.2, yAxisID: 'y2' }
-      ]
-    },
-    options: {
-      interaction: { mode: 'index', intersect: false },
-      scales: {
-        y: { type: 'linear', position: 'left' },
-        y2: { type: 'linear', position: 'right', grid: { drawOnChartArea: false } }
-      }
-    }
-  });
-}
-
-async function refresh() {
-  await fetchLatest();
-  await loadHistory();
-}
-
-// initial
-refresh();
-// refresh every 10s
-setInterval(refresh, 10000);
-</script>
+  <!-- JS -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="{% static 'dashboard/js/dashboard.js' %}"></script>
 </body>
 </html>
