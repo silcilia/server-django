@@ -19,11 +19,20 @@
             <a class="navbar-brand" href="#">
                 <i class="fas fa-wind"></i> Smart Fan
             </a>
-            <div class="navbar-nav ms-auto">
+            <div class="navbar-nav ms-auto d-flex align-items-center gap-2">
                 <div class="nav-item">
                     <button class="btn refresh-btn" onclick="refresh()">
                         <i class="fas fa-sync-alt"></i> Refresh
                     </button>
+                </div>
+                <!-- FIX: Logout pakai form POST -->
+                <div class="nav-item">
+                    <form action="{% url 'logout' %}" method="post" style="display:inline;">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-danger">
+                            <i class="fas fa-sign-out-alt"></i> Logout
+                        </button>
+                    </form>
                 </div>
             </div>
         </div>

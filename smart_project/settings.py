@@ -51,6 +51,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
+
 ROOT_URLCONF = 'smart_project.urls'
 
 TEMPLATES = [
@@ -155,3 +156,8 @@ STATICFILES_DIRS = [
     BASE_DIR / "dashboard" / "static",   # biar Django tahu cari di sini
 ]
 
+
+# Redirect untuk login/logout
+LOGIN_URL = '/login/'
+LOGIN_REDIRECT_URL = '/'
+LOGOUT_REDIRECT_URL = '/login/'

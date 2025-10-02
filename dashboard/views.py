@@ -5,10 +5,12 @@ from rest_framework import status
 from django.apps import apps
 from .models import SensorData, PredictionLog
 from .serializers import SensorDataSerializer, PredictionLogSerializer
+from django.contrib.auth.decorators import login_required
 from django.utils import timezone
 import numpy as np
 
-# Web dashboard view (template)
+
+@login_required
 def dashboard_view(request):
     return render(request, "dashboard/dashboard.html", {})
 
