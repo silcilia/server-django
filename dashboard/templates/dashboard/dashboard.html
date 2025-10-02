@@ -1,85 +1,172 @@
 {% load static %}
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="id">
 <head>
-  <meta charset="utf-8">
-  <title>Smart Fan Dashboard</title>
-  <!-- Bootstrap 5 -->
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <link rel="stylesheet" href="{% static 'dashboard/css/style.css' %}">
-</head>
-<body class="bg-light">
-  <div class="container py-4">
-    <h2 class="mb-4 text-center fw-bold text-primary">🌬️ Smart Fan IoT Dashboard</h2>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Fan | Dashboard Monitoring</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     
-    <!-- Cards -->
-    <div class="row g-3 mb-4">
-      <div class="col-md-3">
-        <div class="card shadow-sm text-center">
-          <div class="card-body">
-            <h6 class="card-title">Suhu</h6>
-            <h3 id="suhuVal" class="text-danger">-- °C</h3>
-          </div>
+    <!-- Panggil CSS -->
+    <link rel="stylesheet" href="{% static 'dashboard/css/style.css' %}">
+</head>
+<body>
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg">
+        <div class="container">
+            <a class="navbar-brand" href="#">
+                <i class="fas fa-wind"></i> Smart Fan
+            </a>
+            <div class="navbar-nav ms-auto">
+                <div class="nav-item">
+                    <button class="btn refresh-btn" onclick="refresh()">
+                        <i class="fas fa-sync-alt"></i> Refresh
+                    </button>
+                </div>
+            </div>
         </div>
-      </div>
-      <div class="col-md-3">
-        <div class="card shadow-sm text-center">
-          <div class="card-body">
-            <h6 class="card-title">Kelembapan</h6>
-            <h3 id="humVal" class="text-info">-- %</h3>
-          </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="container my-4">
+        <!-- Header -->
+        <div class="row mb-4">
+            <div class="col">
+                <h1 class="h3">Dashboard Monitoring</h1>
+                <p class="mb-0">Sistem pemantauan suhu dan kelembapan ruangan secara real-time</p>
+            </div>
+            <div class="col-auto">
+                <div class="last-updated" id="lastUpdated">
+                    Terakhir diperbarui: <span id="updateTime">-</span>
+                </div>
+            </div>
         </div>
-      </div>
-      <div class="col-md-3">
-        <div class="card shadow-sm text-center">
-          <div class="card-body">
-            <h6 class="card-title">Status Kipas</h6>
-            <h3 id="fanVal" class="text-success">--</h3>
-          </div>
+
+        <!-- Stat Cards -->
+        <div class="row mb-4">
+            <div class="col-md-3 mb-3">
+                <div class="card stat-card">
+                    <div class="stat-icon">
+                        <i class="fas fa-thermometer-half"></i>
+                    </div>
+                    <div class="stat-value" id="suhuVal">- °C</div>
+                    <div class="stat-label">Suhu Ruangan</div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="card stat-card">
+                    <div class="stat-icon">
+                        <i class="fas fa-tint"></i>
+                    </div>
+                    <div class="stat-value" id="humVal">- %</div>
+                    <div class="stat-label">Kelembapan</div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="card stat-card">
+                    <div class="stat-icon">
+                        <i class="fas fa-fan"></i>
+                    </div>
+                    <div class="stat-value" id="fanVal">-</div>
+                    <div class="stat-label">Status Kipas</div>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="card stat-card">
+                    <div class="stat-icon">
+                        <i class="fas fa-brain"></i>
+                    </div>
+                    <div class="stat-value" id="aiVal">-</div>
+                    <div class="stat-label">Status AI</div>
+                </div>
+            </div>
         </div>
-      </div>
-      <div class="col-md-3">
-        <div class="card shadow-sm text-center">
-          <div class="card-body">
-            <h6 class="card-title">AI Rekomendasi</h6>
-            <h3 id="aiVal" class="text-warning">--</h3>
-          </div>
+
+        <!-- Chart and Table -->
+        <div class="row">
+            <div class="col-lg-8 mb-4">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-chart-line me-2"></i> Grafik Suhu & Kelembapan
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="chartTemp"></canvas>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-lg-4 mb-4">
+                <div class="card h-100">
+                    <div class="card-header">
+                        <i class="fas fa-info-circle me-2"></i> Status Sistem
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <h6 class="mb-2">Kondisi Ruangan</h6>
+                            <div class="status-badge" id="roomCondition">-</div>
+                        </div>
+                        <div class="mb-3">
+                            <h6 class="mb-2">Status Kipas</h6>
+                            <div class="status-badge" id="fanStatusBadge">-</div>
+                        </div>
+                        <div class="mb-3">
+                            <h6 class="mb-2">Status AI</h6>
+                            <div class="status-badge status-on" id="aiStatusBadge">Aktif</div>
+                        </div>
+                        <div class="mt-4">
+                            <h6 class="mb-2">Rekomendasi</h6>
+                            <p class="small" id="recommendation">-</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
-      </div>
+
+        <!-- Data Log -->
+        <div class="row">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-table me-2"></i> Riwayat Data Sensor
+                    </div>
+                    <div class="table-container">
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Waktu</th>
+                                        <th>Suhu (°C)</th>
+                                        <th>Kelembapan (%)</th>
+                                        <th>Status Kipas</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="logTable">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
-    <!-- Chart -->
-    <div class="card shadow-sm mb-4">
-      <div class="card-body">
-        <h5 class="card-title mb-3">📊 Grafik Suhu & Kelembapan</h5>
-        <canvas id="chartTemp" height="120"></canvas>
-      </div>
-    </div>
-
-    <!-- Log Table -->
-    <div class="card shadow-sm">
-      <div class="card-body">
-        <h5 class="card-title mb-3">📜 Log Sensor</h5>
-        <div class="table-responsive">
-          <table class="table table-striped table-bordered align-middle">
-            <thead class="table-primary">
-              <tr>
-                <th>Waktu</th>
-                <th>Suhu (°C)</th>
-                <th>Kelembapan (%)</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody id="logTable"></tbody>
-          </table>
+    <!-- Footer -->
+    <div class="footer">
+        <div class="container">
+            <div class="row">
+                <div class="col-md-6 text-md-start text-center">
+                    &copy; 2025 StrawberryDev. All rights reserved.
+                </div>
+                <div class="col-md-6 text-md-end text-center">
+                    <span id="connectionStatus"><i class="fas fa-circle text-success me-1"></i> Terhubung</span>
+                </div>
+            </div>
         </div>
-      </div>
     </div>
-  </div>
 
-  <!-- JS -->
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="{% static 'dashboard/js/dashboard.js' %}"></script>
+    <!-- Panggil JS -->
+    <script src="{% static 'dashboard/js/dashboard.js' %}"></script>
 </body>
 </html>

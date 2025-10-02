@@ -150,7 +150,8 @@ DATABASES = {
 
 # static & templates
 STATIC_URL = "/static/"
-STATICFILES_DIRS = [BASE_DIR / "static"]
-TEMPLATES[0]["DIRS"] = [BASE_DIR / "dashboard" / "templates"]
 
+STATICFILES_DIRS = [
+    BASE_DIR / "dashboard" / "static",   # biar Django tahu cari di sini
+]
 
