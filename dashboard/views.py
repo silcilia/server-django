@@ -8,7 +8,34 @@ from .serializers import SensorDataSerializer, PredictionLogSerializer
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
 import numpy as np
+from django.contrib.auth.models import User
+from django.contrib.auth import login
+from django.contrib import messages
+from django.shortcuts import redirect
 
+
+def register_view(request):
+    if request.method == "POST":
+        username = request.POST.get("username")
+        password = request.POST.get("password")
+        confirm = request.POST.get("confirm_password")
+
+        if password != confirm:
+            messages.error(request, "Password tidak cocok!")
+            return render(request, "dashboard/register.html")
+
+        if User.objects.filter(username=username).exists():
+            messages.error(request, "Username sudah digunakan!")
+            return render(request, "dashboard/register.html")
+
+        # Buat user baru
+        user = User.objects.create_user(username=username, password=password)
+        user.save()
+        login(request, user)
+        messages.success(request, "Registrasi berhasil! Anda sudah login.")
+        return redirect("dashboard")
+
+    return render(request, "dashboard/register.html")
 
 @login_required
 def dashboard_view(request):
