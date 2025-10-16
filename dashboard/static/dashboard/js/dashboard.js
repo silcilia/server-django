@@ -1,9 +1,75 @@
 let chart;
 let lastUpdateTime;
 
+/* === UTILITAS API DENGAN JWT === */
+async function apiFetch(url, options = {}) {
+    const token = sessionStorage.getItem("access_token");
+    const headers = {
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json",
+        ...options.headers,
+    };
+
+    const res = await fetch(url, { ...options, headers });
+
+    if (res.status === 401) {
+        console.warn("Token tidak valid atau kadaluarsa, logout otomatis...");
+        logout();
+    }
+
+    return res;
+}
+
+/* === PROTEKSI DASHBOARD === */
+function protectDashboard() {
+    const accessToken = sessionStorage.getItem("access_token");
+    if (!accessToken) {
+        // Jika belum login, arahkan ke halaman login
+        window.location.href = "/login/";
+    }
+}
+
+/* === LOGOUT HANDLER === */
+
+async function logout() {
+    const token = sessionStorage.getItem("access_token");
+    if (!token) {
+        window.location.href = "/login/";
+        return;
+    }
+
+    try {
+        const res = await fetch("/api/logout/", {
+            method: "POST",
+            headers: {
+                "Authorization": `Bearer ${token}`,
+                "Content-Type": "application/json"
+            }
+        });
+
+        if (res.ok) {
+            // hapus token dari penyimpanan
+            sessionStorage.removeItem("access_token");
+            sessionStorage.removeItem("refresh_token");
+            sessionStorage.removeItem("username");
+            window.location.href = "/login/";
+        } else {
+            console.warn("Logout gagal:", res.status);
+            // tetap bersihkan session walau gagal
+            sessionStorage.clear();
+            window.location.href = "/login/";
+        }
+    } catch (err) {
+        console.error("Error saat logout:", err);
+        sessionStorage.clear();
+        window.location.href = "/login/";
+    }
+}
+
+/* === FETCH DATA TERBARU === */
 async function fetchLatest() {
     try {
-        const res = await fetch("/api/sensor/latest/");
+        const res = await apiFetch("/api/sensor/latest/");
         if (!res.ok) throw new Error("Gagal ambil data terbaru");
         const j = await res.json();
         if (!j || !j.waktu) return;
@@ -12,12 +78,16 @@ async function fetchLatest() {
         document.getElementById("suhuVal").innerText = j.suhu + " °C";
         document.getElementById("humVal").innerText = j.kelembapan + " %";
         document.getElementById("fanVal").innerText = j.status_kipas;
-        document.getElementById("aiVal").innerText = j.status_kipas === "ON" ? "Kipas ON" : "Kipas OFF";
+        document.getElementById("aiVal").innerText =
+            j.status_kipas === "ON" ? "Kipas ON" : "Kipas OFF";
 
         // Badge status kipas
         const fanStatusBadge = document.getElementById("fanStatusBadge");
         fanStatusBadge.innerText = j.status_kipas;
-        fanStatusBadge.className = j.status_kipas === "ON" ? "status-badge status-on" : "status-badge status-off";
+        fanStatusBadge.className =
+            j.status_kipas === "ON"
+                ? "status-badge status-on"
+                : "status-badge status-off";
 
         // Kondisi ruangan berdasarkan suhu
         const roomCondition = document.getElementById("roomCondition");
@@ -39,21 +109,25 @@ async function fetchLatest() {
         // Rekomendasi sederhana
         const recommendation = document.getElementById("recommendation");
         if (j.status_kipas === "ON" && temp < 24) {
-            recommendation.innerText = "Suhu sudah nyaman, pertimbangkan untuk mematikan kipas.";
+            recommendation.innerText =
+                "Suhu sudah nyaman, pertimbangkan untuk mematikan kipas.";
         } else if (j.status_kipas === "OFF" && temp > 26) {
-            recommendation.innerText = "Suhu cukup tinggi, nyalakan kipas untuk kenyamanan.";
+            recommendation.innerText =
+                "Suhu cukup tinggi, nyalakan kipas untuk kenyamanan.";
         } else {
-            recommendation.innerText = "Kondisi ruangan dalam keadaan optimal.";
+            recommendation.innerText =
+                "Kondisi ruangan dalam keadaan optimal.";
         }
 
         // Update waktu terakhir
         lastUpdateTime = new Date();
-        document.getElementById("updateTime").innerText = new Date(j.waktu).toLocaleTimeString();
+        document.getElementById("updateTime").innerText = new Date(
+            j.waktu
+        ).toLocaleTimeString();
 
         // Update status koneksi
         document.getElementById("connectionStatus").innerHTML =
             '<i class="fas fa-circle text-success me-1"></i> Terhubung';
-
     } catch (err) {
         console.error("fetchLatest error:", err);
         document.getElementById("connectionStatus").innerHTML =
@@ -61,25 +135,35 @@ async function fetchLatest() {
     }
 }
 
+/* === LOAD HISTORY === */
 async function loadHistory() {
     try {
-        const res = await fetch("/api/sensor/history/?limit=100");
+        const res = await apiFetch("/api/sensor/history/?limit=100");
         if (!res.ok) throw new Error("Gagal ambil data history");
         const data = await res.json();
 
-        const labels = data.map(d => new Date(d.waktu).toLocaleTimeString());
-        const temps = data.map(d => d.suhu);
-        const hums = data.map(d => d.kelembapan);
+        const labels = data.map((d) =>
+            new Date(d.waktu).toLocaleTimeString()
+        );
+        const temps = data.map((d) => d.suhu);
+        const hums = data.map((d) => d.kelembapan);
 
         // Isi tabel riwayat
         const tbody = document.querySelector("#logTable");
         tbody.innerHTML = "";
-        data.slice().reverse().forEach(row => {
+        data.slice().reverse().forEach((row) => {
             const tr = document.createElement("tr");
-            tr.innerHTML = `<td>${new Date(row.waktu).toLocaleString()}</td>
-                            <td>${row.suhu}</td>
-                            <td>${row.kelembapan}</td>
-                            <td><span class="status-badge ${row.status_kipas === "ON" ? "status-on" : "status-off"}">${row.status_kipas}</span></td>`;
+            tr.innerHTML = `
+                <td>${new Date(row.waktu).toLocaleString()}</td>
+                <td>${row.suhu}</td>
+                <td>${row.kelembapan}</td>
+                <td>
+                    <span class="status-badge ${
+                        row.status_kipas === "ON"
+                            ? "status-on"
+                            : "status-off"
+                    }">${row.status_kipas}</span>
+                </td>`;
             tbody.appendChild(tr);
         });
 
@@ -100,9 +184,6 @@ async function loadHistory() {
                         fill: true,
                         tension: 0.4,
                         pointBackgroundColor: "rgba(255, 99, 132, 1)",
-                        pointBorderColor: "#fff",
-                        pointBorderWidth: 2,
-                        pointRadius: 4,
                     },
                     {
                         label: "Kelembapan (%)",
@@ -113,9 +194,6 @@ async function loadHistory() {
                         fill: true,
                         tension: 0.4,
                         pointBackgroundColor: "rgba(54, 162, 235, 1)",
-                        pointBorderColor: "#fff",
-                        pointBorderWidth: 2,
-                        pointRadius: 4,
                     },
                 ],
             },
@@ -147,12 +225,13 @@ async function loadHistory() {
     }
 }
 
+/* === FUNGSI REFRESH === */
 function refresh() {
     fetchLatest();
     loadHistory();
 }
 
-// Cek apakah data sudah lama tidak update
+/* === DETEKSI KONEKSI === */
 setInterval(() => {
     if (lastUpdateTime && new Date() - lastUpdateTime > 15000) {
         document.getElementById("connectionStatus").innerHTML =
@@ -160,6 +239,12 @@ setInterval(() => {
     }
 }, 5000);
 
-// Initial load
-fetchLatest();
-loadHistory();
+/* === INISIALISASI === */
+document.addEventListener("DOMContentLoaded", () => {
+    protectDashboard();
+    fetchLatest();
+    loadHistory();
+
+    const logoutBtn = document.getElementById("logoutBtn");
+    if (logoutBtn) logoutBtn.addEventListener("click", logout);
+});

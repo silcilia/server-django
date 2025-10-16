@@ -1,3 +1,4 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -120,7 +121,6 @@
     <div class="login-box">
         <h3 class="mb-4 text-center">🔑 Smart Fan Login</h3>
 
-        <!-- tampilkan pesan error Django -->
         {% if form.errors %}
             <div class="alert alert-warning text-center py-2">
                 Username atau password salah.
@@ -149,15 +149,14 @@
             <button type="submit" class="btn btn-custom">Login</button>
         </form>
 
-        <!-- link ke register -->
         <p class="text-small">
             Belum punya akun?
             <a href="{% url 'register' %}" class="text-warning text-decoration-none">Daftar di sini</a>
         </p>
     </div>
 
+    <!-- Snowflake animation -->
     <script>
-        // Create snowflakes
         function createSnowflakes() {
             const snowflakesContainer = document.getElementById('snowflakes');
             const snowflakeSymbols = ['❄', '✦', '❅', '❆'];
@@ -175,5 +174,7 @@
         }
         window.addEventListener('load', createSnowflakes);
     </script>
+
+    <script src="{% static 'dashboard/js/login.js' %}"></script>
 </body>
 </html>
