@@ -1,68 +1,114 @@
 let chart;
 let lastUpdateTime;
 
-/* === UTILITAS API DENGAN JWT === */
+/* === UTILITAS API DENGAN JWT (AUTO REFRESH TOKEN) === */
 async function apiFetch(url, options = {}) {
-    const token = sessionStorage.getItem("access_token");
-    const headers = {
-        "Authorization": `Bearer ${token}`,
+    let accessToken = sessionStorage.getItem("access_token");
+    const refreshToken = sessionStorage.getItem("refresh_token");
+
+    let headers = {
         "Content-Type": "application/json",
         ...options.headers,
     };
 
-    const res = await fetch(url, { ...options, headers });
+    if (accessToken) {
+        headers["Authorization"] = `Bearer ${accessToken}`;
+    }
+
+    let res = await fetch(url, { ...options, headers });
+
+    // Jika access token kadaluarsa, coba refresh
+    if (res.status === 401 && refreshToken) {
+        console.warn("Access token expired, mencoba refresh...");
+        const success = await refreshTokenFunc();
+        if (success) {
+            accessToken = sessionStorage.getItem("access_token");
+            headers["Authorization"] = `Bearer ${accessToken}`;
+            res = await fetch(url, { ...options, headers });
+        } else {
+            console.error("Refresh token gagal. Logout otomatis...");
+            logout();
+            return;
+        }
+    }
 
     if (res.status === 401) {
-        console.warn("Token tidak valid atau kadaluarsa, logout otomatis...");
+        console.warn("Token tidak valid, logout otomatis...");
         logout();
     }
 
     return res;
 }
 
+/* === REFRESH TOKEN === */
+async function refreshTokenFunc() {
+    const refreshToken = sessionStorage.getItem("refresh_token");
+    if (!refreshToken) return false;
+
+    try {
+        const res = await fetch("/api/auth/refresh/", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ refresh: refreshToken }),
+        });
+
+        if (res.ok) {
+            const data = await res.json();
+            sessionStorage.setItem("access_token", data.access);
+            return true;
+        }
+    } catch (err) {
+        console.error("refreshToken error:", err);
+    }
+    return false;
+}
+
 /* === PROTEKSI DASHBOARD === */
 function protectDashboard() {
-    const accessToken = sessionStorage.getItem("access_token");
-    if (!accessToken) {
-        // Jika belum login, arahkan ke halaman login
+    const token = sessionStorage.getItem("access_token");
+    if (!token) {
         window.location.href = "/login/";
     }
 }
 
 /* === LOGOUT HANDLER === */
-
 async function logout() {
     const token = sessionStorage.getItem("access_token");
-    if (!token) {
-        window.location.href = "/login/";
-        return;
-    }
-
+    const refreshToken = sessionStorage.getItem("refresh_token");
+    
     try {
-        const res = await fetch("/api/logout/", {
-            method: "POST",
-            headers: {
-                "Authorization": `Bearer ${token}`,
-                "Content-Type": "application/json"
-            }
-        });
-
-        if (res.ok) {
-            // hapus token dari penyimpanan
-            sessionStorage.removeItem("access_token");
-            sessionStorage.removeItem("refresh_token");
-            sessionStorage.removeItem("username");
-            window.location.href = "/login/";
-        } else {
-            console.warn("Logout gagal:", res.status);
-            // tetap bersihkan session walau gagal
-            sessionStorage.clear();
-            window.location.href = "/login/";
+        if (token) {
+            await fetch("/api/auth/logout/", {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${token}`,
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    refresh_token: refreshToken
+                })
+            });
         }
     } catch (err) {
-        console.error("Error saat logout:", err);
+        console.warn("Logout error:", err);
+    } finally {
         sessionStorage.clear();
         window.location.href = "/login/";
+    }
+}
+
+/* === FUNGSI UTILITAS SUHU === */
+function getTemperatureStatus(suhu) {
+    const temp = parseFloat(suhu);
+    
+    if (temp > 32) {
+        return "HIGH";
+    } else if (temp >= 28 && temp <= 32) {
+        return "MEDIUM";
+    } else if (temp >= 25 && temp < 28) {
+        return "LOW";
+    } else {
+        return "OFF";
     }
 }
 
@@ -71,53 +117,48 @@ async function fetchLatest() {
     try {
         const res = await apiFetch("/api/sensor/latest/");
         if (!res.ok) throw new Error("Gagal ambil data terbaru");
+
         const j = await res.json();
         if (!j || !j.waktu) return;
 
+        const suhu = j.suhu;
+        const kelembapan = j.kelembapan;
+        const statusKipas = j.status_kipas;
+
         // Update stat cards
-        document.getElementById("suhuVal").innerText = j.suhu + " °C";
-        document.getElementById("humVal").innerText = j.kelembapan + " %";
-        document.getElementById("fanVal").innerText = j.status_kipas;
-        document.getElementById("aiVal").innerText =
-            j.status_kipas === "ON" ? "Kipas ON" : "Kipas OFF";
+        document.getElementById("suhuVal").innerText = suhu + " °C";
+        document.getElementById("humVal").innerText = kelembapan + " %";
+        document.getElementById("fanVal").innerText = statusKipas;
+        document.getElementById("aiVal").innerText = statusKipas;
 
-        // Badge status kipas
+        // Dapatkan status suhu berdasarkan aturan baru
+        const tempStatus = getTemperatureStatus(suhu);
+
+        // Update badge status kipas
         const fanStatusBadge = document.getElementById("fanStatusBadge");
-        fanStatusBadge.innerText = j.status_kipas;
-        fanStatusBadge.className =
-            j.status_kipas === "ON"
-                ? "status-badge status-on"
-                : "status-badge status-off";
+        fanStatusBadge.innerText = statusKipas;
+        
+        // Sesuaikan warna badge berdasarkan status kipas
+        if (statusKipas === "HIGH") {
+            fanStatusBadge.className = "status-badge status-off"; // Merah
+        } else if (statusKipas === "MEDIUM") {
+            fanStatusBadge.className = "status-badge"; // Kuning/orange
+        } else if (statusKipas === "LOW") {
+            fanStatusBadge.className = "status-badge status-on"; // Hijau
+        } else {
+            fanStatusBadge.className = "status-badge status-on"; // Hijau
+        }
 
-        // Kondisi ruangan berdasarkan suhu
+        // Update kondisi ruangan berdasarkan suhu
         const roomCondition = document.getElementById("roomCondition");
-        const temp = parseFloat(j.suhu);
-        if (temp < 22) {
-            roomCondition.innerText = "Dingin";
-            roomCondition.className = "status-badge";
-            roomCondition.style.background = "rgba(33, 150, 243, 0.2)";
-            roomCondition.style.color = "#2196f3";
-            roomCondition.style.border = "1px solid rgba(33, 150, 243, 0.4)";
-        } else if (temp < 26) {
-            roomCondition.innerText = "Normal";
-            roomCondition.className = "status-badge status-on";
-        } else {
-            roomCondition.innerText = "Panas";
-            roomCondition.className = "status-badge status-off";
-        }
+        roomCondition.innerText = tempStatus;
+        roomCondition.className = "status-badge " + 
+            (tempStatus === "HIGH" ? "status-off" : 
+             tempStatus === "MEDIUM" ? "" : "status-on");
 
-        // Rekomendasi sederhana
+        // Update rekomendasi
         const recommendation = document.getElementById("recommendation");
-        if (j.status_kipas === "ON" && temp < 24) {
-            recommendation.innerText =
-                "Suhu sudah nyaman, pertimbangkan untuk mematikan kipas.";
-        } else if (j.status_kipas === "OFF" && temp > 26) {
-            recommendation.innerText =
-                "Suhu cukup tinggi, nyalakan kipas untuk kenyamanan.";
-        } else {
-            recommendation.innerText =
-                "Kondisi ruangan dalam keadaan optimal.";
-        }
+        recommendation.innerText = "Kipas: " + tempStatus;
 
         // Update waktu terakhir
         lastUpdateTime = new Date();
@@ -128,6 +169,7 @@ async function fetchLatest() {
         // Update status koneksi
         document.getElementById("connectionStatus").innerHTML =
             '<i class="fas fa-circle text-success me-1"></i> Terhubung';
+
     } catch (err) {
         console.error("fetchLatest error:", err);
         document.getElementById("connectionStatus").innerHTML =
@@ -142,15 +184,13 @@ async function loadHistory() {
         if (!res.ok) throw new Error("Gagal ambil data history");
         const data = await res.json();
 
-        const labels = data.map((d) =>
-            new Date(d.waktu).toLocaleTimeString()
-        );
+        const labels = data.map((d) => new Date(d.waktu).toLocaleTimeString());
         const temps = data.map((d) => d.suhu);
         const hums = data.map((d) => d.kelembapan);
 
-        // Isi tabel riwayat
         const tbody = document.querySelector("#logTable");
         tbody.innerHTML = "";
+        
         data.slice().reverse().forEach((row) => {
             const tr = document.createElement("tr");
             tr.innerHTML = `
@@ -159,17 +199,17 @@ async function loadHistory() {
                 <td>${row.kelembapan}</td>
                 <td>
                     <span class="status-badge ${
-                        row.status_kipas === "ON"
-                            ? "status-on"
-                            : "status-off"
+                        row.status_kipas === "HIGH" ? "status-off" : 
+                        row.status_kipas === "MEDIUM" ? "" : "status-on"
                     }">${row.status_kipas}</span>
                 </td>`;
             tbody.appendChild(tr);
         });
 
-        // Chart.js suhu & kelembapan
+        // Update chart
         const ctx = document.getElementById("chartTemp").getContext("2d");
         if (chart) chart.destroy();
+        
         chart = new Chart(ctx, {
             type: "line",
             data: {
@@ -184,6 +224,9 @@ async function loadHistory() {
                         fill: true,
                         tension: 0.4,
                         pointBackgroundColor: "rgba(255, 99, 132, 1)",
+                        pointBorderColor: "#fff",
+                        pointBorderWidth: 2,
+                        pointRadius: 4,
                     },
                     {
                         label: "Kelembapan (%)",
@@ -194,6 +237,9 @@ async function loadHistory() {
                         fill: true,
                         tension: 0.4,
                         pointBackgroundColor: "rgba(54, 162, 235, 1)",
+                        pointBorderColor: "#fff",
+                        pointBorderWidth: 2,
+                        pointRadius: 4,
                     },
                 ],
             },
@@ -220,12 +266,13 @@ async function loadHistory() {
                 },
             },
         });
+
     } catch (err) {
         console.error("loadHistory error:", err);
     }
 }
 
-/* === FUNGSI REFRESH === */
+/* === REFRESH LOOP === */
 function refresh() {
     fetchLatest();
     loadHistory();
@@ -239,12 +286,31 @@ setInterval(() => {
     }
 }, 5000);
 
+/* === AUTO REFRESH DATA SETIAP 10 DETIK === */
+setInterval(() => {
+    if (sessionStorage.getItem("access_token")) {
+        fetchLatest();
+    }
+}, 10000);
+
 /* === INISIALISASI === */
 document.addEventListener("DOMContentLoaded", () => {
     protectDashboard();
     fetchLatest();
     loadHistory();
 
-    const logoutBtn = document.getElementById("logoutBtn");
-    if (logoutBtn) logoutBtn.addEventListener("click", logout);
+    // Update logout button handler
+    const logoutForm = document.querySelector('form[action*="logout"]');
+    if (logoutForm) {
+        logoutForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            logout();
+        });
+    }
+
+    // Manual refresh button
+    const refreshBtn = document.querySelector('.refresh-btn');
+    if (refreshBtn) {
+        refreshBtn.addEventListener('click', refresh);
+    }
 });

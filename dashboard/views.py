@@ -1,6 +1,7 @@
-from django.shortcuts import render
+from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.contrib import messages
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -8,16 +9,16 @@ from rest_framework import status, serializers
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.apps import apps
+from django.views.decorators.csrf import csrf_exempt
+from django.utils.decorators import method_decorator
 import numpy as np
+import requests
 
 from .models import SensorData, PredictionLog
 from .serializers import SensorDataSerializer, PredictionLogSerializer
-from django.views.decorators.csrf import csrf_exempt
-from django.utils.decorators import method_decorator
-from .serializers import RegisterSerializer
 
 # ============================================================
-# ==============  REGISTER VIEW (JWT VERSION)  ===============
+# ================= REGISTER SERIALIZER ======================
 # ============================================================
 
 class RegisterSerializer(serializers.Serializer):
@@ -35,6 +36,9 @@ class RegisterSerializer(serializers.Serializer):
             raise serializers.ValidationError("Password minimal 6 karakter.")
         return value
 
+# ============================================================
+# ================= REGISTER VIEW (JWT) =====================
+# ============================================================
 
 @method_decorator(csrf_exempt, name='dispatch')
 class RegisterView(APIView):
@@ -61,9 +65,9 @@ class RegisterView(APIView):
             "access": str(refresh.access_token),
             "refresh": str(refresh)
         }, status=status.HTTP_201_CREATED)
-    
+
 # ============================================================
-# ===================== LOGOUT VIEW ==========================
+# ===================== LOGOUT VIEW =========================
 # ============================================================
 
 class LogoutView(APIView):
@@ -79,41 +83,38 @@ class LogoutView(APIView):
             return Response({"detail": "Token tidak valid atau sudah logout."},
                             status=status.HTTP_400_BAD_REQUEST)
 
-
 # ============================================================
-# ===================== LOGIN VIEW ===========================
+# ===================== LOGIN VIEW ==========================
 # ============================================================
 
 def login_view(request):
     """
-    View untuk menampilkan halaman login.html (frontend login).
-    Autentikasi sebenarnya dilakukan via login.js yang memanggil endpoint JWT.
+    Render halaman login.html (frontend login).
+    Autentikasi dilakukan via login.js yang memanggil endpoint JWT.
     """
     return render(request, "dashboard/login.html")
 
-
 # ============================================================
-# ===================== DASHBOARD VIEW =======================
+# ===================== DASHBOARD VIEW =====================
 # ============================================================
 
 @login_required
 def dashboard_view(request):
     """
-    Menampilkan dashboard utama (hanya untuk user yang login via Django Auth).
-    Jika kamu hanya pakai JWT di frontend, login_required tidak akan digunakan.
+    Menampilkan dashboard utama (Django Auth login).
     """
     return render(request, "dashboard/dashboard.html", {})
 
-
 # ============================================================
-# ====================== SENSOR API ==========================
+# ====================== SENSOR API =========================
 # ============================================================
 
 @api_view(['POST'])
-@permission_classes([AllowAny])  # ubah ke IsAuthenticated jika ingin proteksi token
+@permission_classes([IsAuthenticated])
 def sensor_data_create(request):
     """
     ESP32 POSTs JSON: {"suhu": xx, "kelembapan": yy}
+    Hanya user dengan token valid bisa POST data.
     """
     suhu = request.data.get("suhu")
     kelembapan = request.data.get("kelembapan")
@@ -159,7 +160,7 @@ def sensor_data_create(request):
         except Exception as e:
             print("Model inference error:", e)
     else:
-        # Default rule (jika tidak ada model ML)
+        # Default rule jika tidak ada model
         t = float(suhu)
         if t > 30.0:
             sd.status_kipas = "ON"
@@ -183,42 +184,47 @@ def sensor_data_create(request):
         "prediction": {"hasil": hasil, "rekomendasi": rekom}
     }, status=status.HTTP_201_CREATED)
 
-
 # ============================================================
-# ===================== SENSOR LATEST ========================
+# ===================== SENSOR LATEST =======================
 # ============================================================
 
 @api_view(['GET'])
-@permission_classes([AllowAny])
+@permission_classes([IsAuthenticated])
 def sensor_latest(request):
-    last = SensorData.objects.order_by('-waktu').first()
-    if not last:
+    """
+    Hanya user dengan token valid yang bisa GET data sensor terakhir.
+    """
+    latest = SensorData.objects.last()
+    if not latest:
         return Response({})
-    s = SensorDataSerializer(last)
-    return Response(s.data)
-
+    serializer = SensorDataSerializer(latest)
+    return Response(serializer.data)
 
 # ============================================================
-# ===================== SENSOR HISTORY =======================
+# ===================== SENSOR HISTORY ======================
 # ============================================================
 
 @api_view(['GET'])
-@permission_classes([AllowAny])
+@permission_classes([IsAuthenticated])
 def sensor_history(request):
+    """
+    Hanya user dengan token valid yang bisa GET data sensor history.
+    """
     limit = int(request.GET.get('limit', 200))
     qs = SensorData.objects.order_by('-waktu')[:limit]
     data = SensorDataSerializer(qs, many=True).data
     return Response(list(reversed(data)))
 
 # ============================================================
-# ================  LOGIN & REGISTER PAGE  ===================
+# ================ LOGIN & REGISTER PAGE ===================
 # ============================================================
 
 def login_page(request):
-    """Render halaman login (template HTML biasa, bukan API)"""
+    """Render halaman login (HTML biasa)"""
     return render(request, "dashboard/login.html")
 
 def register_page(request):
+    """Render halaman register dan POST ke API register"""
     if request.method == "POST":
         username = request.POST.get("username")
         password = request.POST.get("password")
@@ -228,7 +234,7 @@ def register_page(request):
             messages.error(request, "Password tidak cocok.")
             return render(request, "dashboard/register.html")
 
-        # === Kirim data ke API register ===
+        # Kirim data ke API register
         api_url = request.build_absolute_uri("/api/register/")
         response = requests.post(api_url, json={
             "username": username,

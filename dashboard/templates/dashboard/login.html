@@ -34,12 +34,7 @@
             border: 1px solid rgba(255, 255, 255, 0.1);
         }
 
-        h3 {
-            margin-bottom: 30px;
-            font-weight: 600;
-            text-align: center;
-            font-size: 1.8rem;
-        }
+        h3 { margin-bottom: 30px; font-weight: 600; text-align: center; font-size: 1.8rem; }
 
         .form-group { margin-bottom: 20px; }
 
@@ -80,10 +75,7 @@
             box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
         }
 
-        .text-small {
-            text-align: center;
-            margin-top: 15px;
-        }
+        .text-small { text-align: center; margin-top: 15px; }
 
         /* Snowflake styling */
         .snowflakes {
@@ -105,13 +97,9 @@
             user-select: none;
         }
 
-        @keyframes fall {
-            to { transform: translateY(105vh) rotate(360deg); }
-        }
+        @keyframes fall { to { transform: translateY(105vh) rotate(360deg); } }
 
-        @media (max-width: 480px) {
-            .login-box { width: 90%; padding: 30px 20px; }
-        }
+        @media (max-width: 480px) { .login-box { width: 90%; padding: 30px 20px; } }
     </style>
 </head>
 <body>
@@ -133,7 +121,8 @@
             {% endfor %}
         {% endif %}
 
-        <form method="post" action="">
+        <!-- Form login tetap utuh, ditambahkan id agar JS bisa handle submit -->
+        <form method="post" action="" id="loginForm">
             {% csrf_token %}
             
             <div class="form-group">
@@ -175,6 +164,7 @@
         window.addEventListener('load', createSnowflakes);
     </script>
 
+    <!-- Hanya login.js yang dipanggil, dashboard.js tidak di sini -->
     <script src="{% static 'dashboard/js/login.js' %}"></script>
 </body>
 </html>

@@ -1,48 +1,67 @@
+/* === LOGIN HANDLER === */
 async function loginUser(event) {
-    event.preventDefault(); // hentikan submit bawaan form
+    event.preventDefault(); // cegah form submit default
 
-    const username = document.getElementById('username').value.trim();
-    const password = document.getElementById('password').value.trim();
-    const alertBox = document.querySelector('.alert');
+    const username = document.getElementById("username").value.trim();
+    const password = document.getElementById("password").value.trim();
 
-    // Hapus pesan error lama
-    if (alertBox) alertBox.remove();
+    // Hapus alert lama jika ada
+    const oldAlert = document.querySelector(".alert");
+    if (oldAlert) oldAlert.remove();
+
+    if (!username || !password) {
+        showError("Username dan password wajib diisi.");
+        return;
+    }
 
     try {
-        const res = await fetch('/api/token/', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username, password })
+        const response = await fetch("/api/token/", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, password }),
         });
 
-        if (!res.ok) {
-            const err = await res.json();
-            showError(err.detail || 'Login gagal, periksa username/password');
+        if (!response.ok) {
+            let errMsg = "Login gagal, periksa username atau password.";
+            try {
+                const errData = await response.json();
+                if (errData.detail) errMsg = errData.detail;
+            } catch {}
+            showError(errMsg);
             return;
         }
 
-        const data = await res.json();
+        const data = await response.json();
 
-        // Simpan token di sessionStorage
-        sessionStorage.setItem('access_token', data.access);
-        sessionStorage.setItem('refresh_token', data.refresh);
-        sessionStorage.setItem('username', username);
+        // Simpan token di sessionStorage agar bisa dipakai di dashboard.js
+        sessionStorage.setItem("access_token", data.access);
+        sessionStorage.setItem("refresh_token", data.refresh);
+        sessionStorage.setItem("username", username);
 
         // Redirect ke dashboard
         window.location.href = "/";
     } catch (error) {
-        console.error(error);
-        showError('Terjadi kesalahan koneksi. Coba lagi.');
+        console.error("Login error:", error);
+        showError("Terjadi kesalahan koneksi. Silakan coba lagi.");
     }
 }
 
-// tampilkan pesan error secara dinamis
+/* === TAMPILKAN PESAN ERROR === */
 function showError(message) {
-    const box = document.createElement('div');
-    box.className = 'alert alert-warning text-center py-2';
-    box.textContent = message;
-    document.querySelector('.login-box').prepend(box);
+    const alertBox = document.createElement("div");
+    alertBox.className = "alert alert-warning text-center py-2";
+    alertBox.textContent = message;
+
+    const loginBox = document.querySelector(".login-box");
+    if (loginBox) {
+        loginBox.prepend(alertBox);
+    } else {
+        console.warn("Login box tidak ditemukan, tidak bisa menampilkan error.");
+    }
 }
 
-// Listener submit form
-document.querySelector('form').addEventListener('submit', loginUser);
+/* === EVENT LISTENER === */
+document.addEventListener("DOMContentLoaded", () => {
+    const form = document.querySelector("form");
+    if (form) form.addEventListener("submit", loginUser);
+});
