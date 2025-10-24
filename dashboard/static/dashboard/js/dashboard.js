@@ -1,100 +1,15 @@
 let chart;
 let lastUpdateTime;
 
-/* === UTILITAS API DENGAN JWT (AUTO REFRESH TOKEN) === */
+/* === UTILITAS API === */
 async function apiFetch(url, options = {}) {
-    let accessToken = sessionStorage.getItem("access_token");
-    const refreshToken = sessionStorage.getItem("refresh_token");
-
     let headers = {
         "Content-Type": "application/json",
         ...options.headers,
     };
 
-    if (accessToken) {
-        headers["Authorization"] = `Bearer ${accessToken}`;
-    }
-
     let res = await fetch(url, { ...options, headers });
-
-    // Jika access token kadaluarsa, coba refresh
-    if (res.status === 401 && refreshToken) {
-        console.warn("Access token expired, mencoba refresh...");
-        const success = await refreshTokenFunc();
-        if (success) {
-            accessToken = sessionStorage.getItem("access_token");
-            headers["Authorization"] = `Bearer ${accessToken}`;
-            res = await fetch(url, { ...options, headers });
-        } else {
-            console.error("Refresh token gagal. Logout otomatis...");
-            logout();
-            return;
-        }
-    }
-
-    if (res.status === 401) {
-        console.warn("Token tidak valid, logout otomatis...");
-        logout();
-    }
-
     return res;
-}
-
-/* === REFRESH TOKEN === */
-async function refreshTokenFunc() {
-    const refreshToken = sessionStorage.getItem("refresh_token");
-    if (!refreshToken) return false;
-
-    try {
-        const res = await fetch("/api/auth/refresh/", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ refresh: refreshToken }),
-        });
-
-        if (res.ok) {
-            const data = await res.json();
-            sessionStorage.setItem("access_token", data.access);
-            return true;
-        }
-    } catch (err) {
-        console.error("refreshToken error:", err);
-    }
-    return false;
-}
-
-/* === PROTEKSI DASHBOARD === */
-function protectDashboard() {
-    const token = sessionStorage.getItem("access_token");
-    if (!token) {
-        window.location.href = "/login/";
-    }
-}
-
-/* === LOGOUT HANDLER === */
-async function logout() {
-    const token = sessionStorage.getItem("access_token");
-    const refreshToken = sessionStorage.getItem("refresh_token");
-    
-    try {
-        if (token) {
-            await fetch("/api/auth/logout/", {
-                method: "POST",
-                headers: {
-                    "Authorization": `Bearer ${token}`,
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                    refresh_token: refreshToken
-                })
-            });
-        }
-    } catch (err) {
-        console.warn("Logout error:", err);
-    } finally {
-        sessionStorage.clear();
-        window.location.href = "/login/";
-    }
 }
 
 /* === FUNGSI UTILITAS SUHU === */
@@ -288,25 +203,13 @@ setInterval(() => {
 
 /* === AUTO REFRESH DATA SETIAP 10 DETIK === */
 setInterval(() => {
-    if (sessionStorage.getItem("access_token")) {
-        fetchLatest();
-    }
+    fetchLatest();
 }, 10000);
 
 /* === INISIALISASI === */
 document.addEventListener("DOMContentLoaded", () => {
-    protectDashboard();
     fetchLatest();
     loadHistory();
-
-    // Update logout button handler
-    const logoutForm = document.querySelector('form[action*="logout"]');
-    if (logoutForm) {
-        logoutForm.addEventListener('submit', function(e) {
-            e.preventDefault();
-            logout();
-        });
-    }
 
     // Manual refresh button
     const refreshBtn = document.querySelector('.refresh-btn');

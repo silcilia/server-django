@@ -23,12 +23,6 @@
                         <i class="fas fa-sync-alt"></i> Refresh
                     </button>
                 </div>
-                <!-- ✅ Logout via API -->
-                <div class="nav-item">
-                    <button id="logoutBtn" class="btn btn-danger">
-                        <i class="fas fa-sign-out-alt"></i> Logout
-                    </button>
-                </div>
             </div>
         </div>
     </nav>
@@ -172,43 +166,5 @@
 
     <!-- Script -->
     <script src="{% static 'dashboard/js/dashboard.js' %}"></script>
-
-    <!-- ✅ Script tambahan untuk logout JWT -->
-    <script>
-        async function logout() {
-            const token = localStorage.getItem("access");
-            if (!token) {
-                window.location.href = "/login/";
-                return;
-            }
-
-            try {
-                const res = await fetch("/api/logout/", {
-                    method: "POST",
-                    headers: {
-                        "Authorization": "Bearer " + token,
-                        "Content-Type": "application/json"
-                    }
-                });
-
-                if (res.ok) {
-                    localStorage.removeItem("access");
-                    localStorage.removeItem("refresh");
-                    alert("Berhasil logout!");
-                    window.location.href = "/login/";
-                } else {
-                    alert("Logout gagal. Silakan coba lagi.");
-                }
-            } catch (err) {
-                console.error("Logout error:", err);
-                alert("Terjadi kesalahan jaringan.");
-            }
-        }
-
-        document.addEventListener("DOMContentLoaded", () => {
-            const logoutBtn = document.getElementById("logoutBtn");
-            if (logoutBtn) logoutBtn.addEventListener("click", logout);
-        });
-    </script>
 </body>
 </html>
